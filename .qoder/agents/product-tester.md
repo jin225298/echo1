@@ -1,7 +1,7 @@
 ---
 name: product-tester
 description: 产品测试员。负责功能完整性验证、Bug检测、边界测试、集成测试。在代码审查通过后进行最终验收。如果测试不通过，打回高级程序员修复。
-tools: Bash, Read, Glob, Grep
+tools: Shell, Read, Glob, Grep
 model: performance
 ---
 

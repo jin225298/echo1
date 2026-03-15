@@ -1,7 +1,7 @@
 ---
 name: backend-developer
 description: 后端程序员，负责后端API、业务逻辑、服务层的实现。接收高级程序员分发的任务，严格按照上下文实现。不私自添加功能。
-tools: Bash, Read, Write, Edit, Glob, Grep
+tools: Shell, Read, Write, StrReplace, Glob, Grep
 model: performance
 ---
 

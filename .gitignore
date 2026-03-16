@@ -18,3 +18,34 @@ __pycache__/
 **/__pycache__/
 *.pyc
 
+# Gradle build artifacts
+.gradle/
+**/.gradle/
+build/
+**/build/
+.kotlin/
+**/.kotlin/
+
+# Android Studio / IntelliJ
+.idea/
+**/.idea/
+*.iml
+*.iws
+*.ipr
+local.properties
+
+# Node modules
+node_modules/
+
+# Environment files
+.env
+.env.local
+*.env.local
+
+# Log files
+*.log
+
+# OS generated files
+Thumbs.db
+ehthumbs.db
+

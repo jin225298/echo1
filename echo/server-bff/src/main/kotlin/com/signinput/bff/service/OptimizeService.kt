@@ -4,6 +4,7 @@ import com.signinput.bff.OptimizeServiceException
 import com.signinput.bff.OptimizeTimeoutException
 import com.signinput.bff.client.QwenClient
 import com.signinput.bff.model.AbVariant
+import com.signinput.bff.model.OptimizeContext
 import com.signinput.bff.model.OptimizeMode
 import com.signinput.bff.model.OptimizeRecord
 import com.signinput.bff.model.OptimizeResponse
@@ -60,13 +61,13 @@ class OptimizeService(
      * @param userId  真实用户 ID（仅用于数据保护，不明文存储）
      * @param text    用户输入的手语/普通文本
      * @param mode    优化模式
-     * @param context 对话上下文（可选）
+     * @param context 优化上下文（v1.3 更新：支持 OptimizeContext 对象）
      */
     suspend fun optimize(
         userId: String,
         text: String,
         mode: OptimizeMode,
-        context: String?
+        context: OptimizeContext?
     ): OptimizeResponse {
         require(text.isNotBlank()) { "输入文本不能为空" }
         require(text.length <= 500) { "输入文本不能超过 500 字符" }
@@ -97,9 +98,13 @@ class OptimizeService(
 
         trackCacheHit(isHit = false)
 
+        // ── 构建上下文字符串（v1.3 更新）─────────────────────────────
+        // 将 OptimizeContext 转换为字符串传递给 QwenClient
+        val contextStr = buildContextString(context)
+
         // ── L4：通义千问 API ──────────────────────────────────────────
         val qwenResult = try {
-            qwenClient.optimize(text = text, mode = mode, context = context, variant = variant)
+            qwenClient.optimize(text = text, mode = mode, context = contextStr, variant = variant)
         } catch (e: OptimizeTimeoutException) {
             throw e
         } catch (e: Exception) {
@@ -128,6 +133,21 @@ class OptimizeService(
             confidence       = qwenResult.confidence,
             processingTimeMs = processingTimeMs
         )
+    }
+
+    /**
+     * 构建上下文字符串
+     *
+     * v1.3 新增：将 OptimizeContext 对象转换为字符串
+     * 当前仅支持 appPackage，后续可扩展
+     */
+    private fun buildContextString(context: OptimizeContext?): String? {
+        if (context == null) return null
+        
+        val parts = mutableListOf<String>()
+        context.appPackage?.let { parts.add("appPackage=$it") }
+        
+        return if (parts.isNotEmpty()) parts.joinToString(", ") else null
     }
 
     /**

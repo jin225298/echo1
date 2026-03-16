@@ -13,11 +13,24 @@ data class ErrorDetail(val code: String, val message: String)
 
 // ── 语序优化 API 请求 / 响应（§6.1）────────────────────────────────
 
+/**
+ * 优化请求上下文
+ * 
+ * v1.3 修复：与 Android 客户端 OptimizeContext 对齐
+ * - appPackage: 当前应用包名，用于上下文感知优化
+ * 
+ * 注意：字段名使用 camelCase 以匹配客户端 JSON 序列化
+ */
+@Serializable
+data class OptimizeContext(
+    val appPackage: String? = null  // 使用 camelCase 匹配客户端
+)
+
 @Serializable
 data class OptimizeRequest(
     val text: String,
     val mode: OptimizeMode,
-    val context: String? = null
+    val context: OptimizeContext? = null  // 修复：改为对象类型
 )
 
 @Serializable
@@ -63,6 +76,17 @@ data class TokenRefreshResponse(
 data class AsrStopFrame(val action: String = "stop")
 
 @Serializable
+data class AsrStartFrame(val action: String = "start")
+
+/**
+ * ASR 连接确认消息
+ * 
+ * v1.3 新增：WebSocket 连接成功后发送给客户端
+ */
+@Serializable
+data class AsrConnectedMessage(val type: String = "connected")
+
+@Serializable
 data class AsrPartialResult(
     val type: String = "partial",
     val text: String
@@ -73,6 +97,13 @@ data class AsrFinalResult(
     val type: String = "final",
     val text: String,
     val confidence: Double
+)
+
+@Serializable
+data class AsrErrorMessage(
+    val type: String = "error",
+    val message: String,
+    val code: Int
 )
 
 // ── A/B 测试变体（§2.1 / §11.3）────────────────────────────────────

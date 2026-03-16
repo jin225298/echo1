@@ -46,6 +46,26 @@ data class OptimizeResponse(
     @SerialName("processing_time_ms") val processingTimeMs: Long
 )
 
+@Serializable
+data class MultiOptimizeRequest(
+    val text: String,
+    val mode: OptimizeMode,
+    val context: OptimizeContext? = null
+)
+
+@Serializable
+data class MultiOptimizeResponse(
+    val variants: List<OutputVariantDto>,
+    @SerialName("processing_time_ms") val processingTimeMs: Long
+)
+
+@Serializable
+data class OutputVariantDto(
+    val label: String,
+    val text: String,
+    val style: String
+)
+
 // ── 用户管理 API 请求 / 响应（§6.3）────────────────────────────────
 
 @Serializable

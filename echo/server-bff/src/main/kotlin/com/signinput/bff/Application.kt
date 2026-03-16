@@ -21,13 +21,8 @@ import kotlinx.serialization.json.Json
 import org.koin.ktor.ext.inject
 import org.slf4j.event.Level
 
-fun main() {
-    embeddedServer(
-        factory = Netty,
-        port = System.getenv("PORT")?.toIntOrNull() ?: 8080,
-        host = "0.0.0.0",
-        module = Application::module
-    ).start(wait = true)
+fun main(args: Array<String>) {
+    EngineMain.main(args)
 }
 
 fun Application.module() {
@@ -62,7 +57,7 @@ fun Application.module() {
             )
         }
         exception<Throwable> { call, ex ->
-            application.log.error("Unhandled exception", ex)
+            this@module.log.error("Unhandled exception", ex)
             call.respond(
                 io.ktor.http.HttpStatusCode.InternalServerError,
                 ErrorResponse(error = ErrorDetail(code = "SYS_001", message = "服务内部错误，请稍后重试"))

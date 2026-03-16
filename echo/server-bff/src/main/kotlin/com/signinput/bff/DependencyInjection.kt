@@ -2,6 +2,8 @@ package com.signinput.bff
 
 import com.signinput.bff.client.IflytekClient
 import com.signinput.bff.client.QwenClient
+import com.signinput.bff.client.VolcengineAsrClient
+import com.signinput.bff.service.AsrProvider
 import com.signinput.bff.service.AsrService
 import com.signinput.bff.service.DataProtectionService
 import com.signinput.bff.service.OptimizeService
@@ -17,32 +19,24 @@ import org.koin.ktor.plugin.Koin
 import redis.clients.jedis.JedisPool
 import redis.clients.jedis.JedisPoolConfig
 
-/**
- * Koin 依赖注入模块
- *
- * 注册所有服务和客户端的单例依赖：
- *   HttpClient → QwenClient / IflytekClient
- *   DataProtectionService（单例，持有加密密钥）
- *   OptimizeService → QwenClient + DataProtectionService + JedisPool
- *   AsrService → IflytekClient
- */
 fun Application.configureDependencyInjection() {
     val cfg = environment.config
 
     install(Koin) {
         modules(
             module {
-                // ── HTTP Client（共享）──────────────────────────────────
                 single<HttpClient> {
                     HttpClient(OkHttp) {
                         install(ContentNegotiation) {
-                            json(Json { ignoreUnknownKeys = true })
+                            json(Json {
+                                ignoreUnknownKeys = true
+                                encodeDefaults = true
+                            })
                         }
                         install(io.ktor.client.plugins.websocket.WebSockets)
                     }
                 }
 
-                // ── Redis 连接池 ─────────────────────────────────────────
                 single<JedisPool> {
                     val host     = cfg.property("redis.host").getString()
                     val port     = cfg.propertyOrNull("redis.port")?.getString()?.toIntOrNull() ?: 6379
@@ -63,14 +57,12 @@ fun Application.configureDependencyInjection() {
                     }
                 }
 
-                // ── 数据保护服务（持有加密密钥，单例）──────────────────────
                 single<DataProtectionService> {
                     val hmacSecret = cfg.property("dataProtection.hmacSecret").getString()
                     val aesKey     = cfg.property("dataProtection.aesKey").getString()
                     DataProtectionService(hmacSecret, aesKey)
                 }
 
-                // ── 通义千问客户端 ──────────────────────────────────────
                 single<QwenClient> {
                     QwenClient(
                         httpClient = get(),
@@ -83,7 +75,6 @@ fun Application.configureDependencyInjection() {
                     )
                 }
 
-                // ── 讯飞 WebSocket 客户端 ───────────────────────────────
                 single<IflytekClient> {
                     IflytekClient(
                         httpClient = get(),
@@ -95,7 +86,25 @@ fun Application.configureDependencyInjection() {
                     )
                 }
 
-                // ── 业务服务 ─────────────────────────────────────────────
+                // 火山引擎 ASR 客户端（可选，配置了 accessKey 才启用）
+                single<VolcengineAsrClient?> {
+                    val accessKey = cfg.propertyOrNull("volcengine.accessKey")?.getString()
+                    val appKey = cfg.propertyOrNull("volcengine.appKey")?.getString()
+                    if (!accessKey.isNullOrBlank() && !appKey.isNullOrBlank()) {
+                        VolcengineAsrClient(
+                            httpClient = get(),
+                            appKey     = appKey,
+                            accessKey  = accessKey,
+                            resourceId = cfg.propertyOrNull("volcengine.resourceId")?.getString()
+                                ?: "volc.seedasr.sauc.duration",
+                            wsUrl      = cfg.propertyOrNull("volcengine.wsUrl")?.getString()
+                                ?: "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel"
+                        )
+                    } else {
+                        null
+                    }
+                }
+
                 single<OptimizeService> {
                     OptimizeService(
                         qwenClient       = get(),
@@ -107,10 +116,18 @@ fun Application.configureDependencyInjection() {
                 }
 
                 single<AsrService> {
+                    val defaultProviderStr = cfg.propertyOrNull("asr.defaultProvider")?.getString() ?: "volcengine"
+                    val defaultProvider = when (defaultProviderStr.lowercase()) {
+                        "volcengine", "volcano" -> AsrProvider.VOLCENGINE
+                        "iflytek" -> AsrProvider.IFLYTEK
+                        else -> AsrProvider.VOLCENGINE
+                    }
                     AsrService(
-                        iflytekClient = get(),
-                        sessionMaxMs  = cfg.propertyOrNull("iflytek.sessionMaxMs")
-                            ?.getString()?.toLongOrNull() ?: 60_000L
+                        iflytekClient    = get(),
+                        volcengineClient = get(),
+                        sessionMaxMs     = cfg.propertyOrNull("asr.sessionMaxMs")
+                            ?.getString()?.toLongOrNull() ?: 60_000L,
+                        defaultProvider  = defaultProvider
                     )
                 }
             }

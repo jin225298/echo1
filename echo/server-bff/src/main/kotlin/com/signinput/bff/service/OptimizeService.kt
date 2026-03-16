@@ -4,10 +4,12 @@ import com.signinput.bff.OptimizeServiceException
 import com.signinput.bff.OptimizeTimeoutException
 import com.signinput.bff.client.QwenClient
 import com.signinput.bff.model.AbVariant
+import com.signinput.bff.model.MultiOptimizeResponse
 import com.signinput.bff.model.OptimizeContext
 import com.signinput.bff.model.OptimizeMode
 import com.signinput.bff.model.OptimizeRecord
 import com.signinput.bff.model.OptimizeResponse
+import com.signinput.bff.model.OutputVariantDto
 import com.signinput.bff.plugins.OptimizeRecords
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
@@ -136,11 +138,41 @@ class OptimizeService(
     }
 
     /**
-     * 构建上下文字符串
-     *
-     * v1.3 新增：将 OptimizeContext 对象转换为字符串
-     * 当前仅支持 appPackage，后续可扩展
+     * 生成多种输出变体（长按预览栏选择用）
      */
+    suspend fun optimizeMulti(
+        userId: String,
+        text: String,
+        mode: OptimizeMode,
+        context: OptimizeContext?
+    ): MultiOptimizeResponse {
+        require(text.isNotBlank()) { "输入文本不能为空" }
+        require(text.length <= 500) { "输入文本不能超过 500 字符" }
+
+        val startMs = System.currentTimeMillis()
+        val pseudoUserId = dataProtection.pseudonymize(userId)
+        val variant = assignAbVariant(pseudoUserId)
+        val contextStr = buildContextString(context)
+
+        val result = try {
+            qwenClient.optimizeMulti(text = text, mode = mode, context = contextStr, variant = variant)
+        } catch (e: OptimizeTimeoutException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("QwenClient multi-output error: {}", e.message)
+            throw OptimizeServiceException("调用优化服务失败：${e.message}")
+        }
+
+        val processingTimeMs = System.currentTimeMillis() - startMs
+
+        return MultiOptimizeResponse(
+            variants = result.variants.map { v ->
+                OutputVariantDto(label = v.label, text = v.text, style = v.style)
+            },
+            processingTimeMs = processingTimeMs
+        )
+    }
+
     private fun buildContextString(context: OptimizeContext?): String? {
         if (context == null) return null
         
@@ -253,14 +285,14 @@ class OptimizeService(
 
         try {
             newSuspendedTransaction {
-                OptimizeRecords.insert {
-                    it[id]                = record.id
-                    it[pseudoUserId]      = record.pseudoUserId
-                    it[encryptedOrigText] = record.encryptedOriginalText
-                    it[encryptedOptText]  = record.encryptedOptimizedText
-                    it[processingTimeMs]  = record.processingTimeMs
-                    it[timestamp]         = record.timestamp
-                    it[expiresAt]         = record.expiresAt
+                OptimizeRecords.insert { row ->
+                    row[OptimizeRecords.id]                = record.id
+                    row[OptimizeRecords.pseudoUserId]      = record.pseudoUserId
+                    row[OptimizeRecords.encryptedOrigText] = record.encryptedOriginalText
+                    row[OptimizeRecords.encryptedOptText]  = record.encryptedOptimizedText
+                    row[OptimizeRecords.processingTimeMs]  = record.processingTimeMs
+                    row[OptimizeRecords.timestamp]         = record.timestamp
+                    row[OptimizeRecords.expiresAt]         = record.expiresAt
                 }
             }
         } catch (e: Exception) {

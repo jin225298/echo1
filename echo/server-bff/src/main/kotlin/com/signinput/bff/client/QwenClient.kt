@@ -14,25 +14,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 
-/**
- * 通义千问（Qwen）API 客户端
- *
- * 见架构 §5 技术选型：语序优化使用通义千问 API
- *
- * - API Base：https://dashscope.aliyuncs.com/api/v1
- * - 超时：5000ms（见 application.conf）
- * - 接口说明：通过 Prompt 工程驱动，不同 mode 使用不同 Prompt 策略
- *
- * A/B 测试支持（架构 §2.1 / §11.3）：
- * - [AbVariant.A]：标准 Prompt（控制组）
- * - [AbVariant.B]：few-shot 增强 Prompt（实验组，验证示例注入效果）
- */
 class QwenClient(
     private val httpClient: HttpClient,
     private val apiKey: String,
-    private val baseUrl: String = "https://dashscope.aliyuncs.com/api/v1",
-    private val model: String = "qwen-turbo",
-    private val timeoutMs: Long = 5000L
+    private val baseUrl: String = "https://api-inference.modelscope.cn/v1",
+    private val model: String = "Qwen/Qwen2.5-72B-Instruct",
+    private val timeoutMs: Long = 15000L
 ) {
     private val logger = LoggerFactory.getLogger(QwenClient::class.java)
     private val json   = Json { ignoreUnknownKeys = true }
@@ -42,14 +29,16 @@ class QwenClient(
         val confidence: Double
     )
 
-    /**
-     * 调用通义千问 API 执行语序优化
-     *
-     * @param text    待优化的手语/普通文本
-     * @param mode    优化模式（SIGN_REORDER / NORMAL）
-     * @param context 对话上下文（可选）
-     * @param variant A/B 测试变体（默认 A，控制组）
-     */
+    data class MultiOptimizeResult(
+        val variants: List<OutputVariant>
+    )
+
+    data class OutputVariant(
+        val label: String,
+        val text: String,
+        val style: String
+    )
+
     suspend fun optimize(
         text: String,
         mode: OptimizeMode,
@@ -58,54 +47,114 @@ class QwenClient(
     ): OptimizeResult {
         val prompt = buildPrompt(text, mode, context, variant)
 
-        val requestBody = QwenRequest(
+        val requestBody = ChatCompletionRequest(
             model = model,
-            input = QwenInput(
-                messages = listOf(
-                    QwenMessage(role = "system", content = SYSTEM_PROMPT),
-                    QwenMessage(role = "user",   content = prompt)
-                )
-            ),
-            parameters = QwenParameters(resultFormat = "message")
+            messages = listOf(
+                ChatMessage(role = "system", content = SYSTEM_PROMPT),
+                ChatMessage(role = "user",   content = prompt)
+            )
         )
 
-        val response: QwenResponse = try {
+        val response: ChatCompletionResponse = try {
             withTimeout(timeoutMs) {
-                httpClient.post("$baseUrl/services/aigc/text-generation/generation") {
+                httpClient.post("$baseUrl/chat/completions") {
                     contentType(ContentType.Application.Json)
                     header("Authorization", "Bearer $apiKey")
                     setBody(requestBody)
                 }.body()
             }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            logger.warn("Qwen API timeout after {}ms (variant={})", timeoutMs, variant)
+            logger.warn("LLM API timeout after {}ms (variant={})", timeoutMs, variant)
             throw OptimizeTimeoutException()
         } catch (e: Exception) {
-            logger.error("Qwen API error (variant={}): {}", variant, e.message)
+            logger.error("LLM API error (variant={}): {}", variant, e.message)
             throw OptimizeServiceException("通义千问服务异常：${e.message}")
         }
 
-        val content = response.output.choices
+        val content = response.choices
             .firstOrNull()
             ?.message
             ?.content
             ?.trim()
-            ?: throw OptimizeServiceException("通义千问返回内容为空")
+            ?: throw OptimizeServiceException("LLM 返回内容为空")
 
         return OptimizeResult(
             optimizedText = content,
-            confidence    = 0.9  // 通义千问不返回置信度，固定为 0.9
+            confidence    = 0.9
         )
     }
 
-    // ── Prompt 构建（支持 A/B 变体）────────────────────────────────
-
     /**
-     * 根据 mode 和 A/B 变体构建 Prompt
-     *
-     * Variant A（控制组）：纯指令式 Prompt，简洁明了
-     * Variant B（实验组）：few-shot 示例注入，引导模型理解手语语序规律
+     * 生成多种风格的输出变体，供用户选择
      */
+    suspend fun optimizeMulti(
+        text: String,
+        mode: OptimizeMode,
+        context: String?,
+        variant: AbVariant = AbVariant.A
+    ): MultiOptimizeResult {
+        val prompt = buildMultiOutputPrompt(text, mode, context)
+
+        val requestBody = ChatCompletionRequest(
+            model = model,
+            messages = listOf(
+                ChatMessage(role = "system", content = MULTI_OUTPUT_SYSTEM_PROMPT),
+                ChatMessage(role = "user",   content = prompt)
+            )
+        )
+
+        val response: ChatCompletionResponse = try {
+            withTimeout(timeoutMs) {
+                httpClient.post("$baseUrl/chat/completions") {
+                    contentType(ContentType.Application.Json)
+                    header("Authorization", "Bearer $apiKey")
+                    setBody(requestBody)
+                }.body()
+            }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            throw OptimizeTimeoutException()
+        } catch (e: Exception) {
+            logger.error("LLM multi-output error: {}", e.message)
+            throw OptimizeServiceException("优化服务异常：${e.message}")
+        }
+
+        val content = response.choices
+            .firstOrNull()
+            ?.message
+            ?.content
+            ?.trim()
+            ?: throw OptimizeServiceException("LLM 返回内容为空")
+
+        return parseMultiOutput(content, text)
+    }
+
+    private fun parseMultiOutput(content: String, originalText: String): MultiOptimizeResult {
+        val variants = mutableListOf<OutputVariant>()
+
+        val lines = content.lines().filter { it.isNotBlank() }
+        for (line in lines) {
+            val match = Regex("""^(\d+)[.、．]\s*\[([^\]]+)]\s*(.+)$""").find(line.trim())
+            if (match != null) {
+                val (_, label, text) = match.destructured
+                val style = when {
+                    label.contains("标准") || label.contains("书面") -> "formal"
+                    label.contains("口语") || label.contains("自然") -> "casual"
+                    label.contains("原始") || label.contains("语气") -> "raw"
+                    label.contains("简洁") -> "concise"
+                    else -> "default"
+                }
+                variants.add(OutputVariant(label = label, text = text.trim(), style = style))
+            }
+        }
+
+        if (variants.isEmpty()) {
+            variants.add(OutputVariant(label = "标准优化", text = content.trim(), style = "formal"))
+            variants.add(OutputVariant(label = "原始输入", text = originalText, style = "raw"))
+        }
+
+        return MultiOptimizeResult(variants = variants)
+    }
+
     private fun buildPrompt(
         text: String,
         mode: OptimizeMode,
@@ -116,56 +165,123 @@ class QwenClient(
         return when (mode) {
             OptimizeMode.SIGN_REORDER -> when (variant) {
                 AbVariant.A ->
-                    "${contextPart}请将以下手语语序输入转换为自然中文语序，只输出转换结果，不要解释：\n$text"
+                    """${contextPart}请将以下手语语序文本转换为标准中文表达。
+
+规则：
+1. 手语语序通常是"主语+宾语+谓语"（如"我 饭 吃"→"我吃饭"），请转为"主语+谓语+宾语"的标准中文语序
+2. 手语中常省略助词（的、了、在、把、被）和介词，请适当补充
+3. 手语中时间/地点通常前置（如"明天 学校 我 去"→"我明天去学校"），请调整到自然位置
+4. 手语中否定词放在动词后（如"我 去 不"→"我不去"），请调整
+5. 手语中疑问词放在句尾（如"你 去 哪里"保持不变或调整为"你去哪里？"）
+6. 保留原意，不要添加、删除或改变信息内容
+7. 只输出转换结果，不解释
+
+输入文本：$text"""
                 AbVariant.B ->
-                    "${contextPart}以下是手语语序转自然中文语序的示例：\n" +
-                    "手语输入：我 医院 去  →  自然语序：我要去医院\n" +
-                    "手语输入：他 苹果 吃  →  自然语序：他在吃苹果\n" +
-                    "手语输入：饭 我 想 吃  →  自然语序：我想吃饭\n" +
-                    "现在请将以下手语语序转换为自然中文语序，只输出转换结果：\n$text"
+                    """${contextPart}以下是手语语序和标准中文对照的示例：
+
+【简单句】
+手语：我 医院 去 → 中文：我去医院
+手语：他 苹果 吃 → 中文：他在吃苹果
+手语：妈妈 菜 做 → 中文：妈妈在做菜
+
+【带时间/地点】
+手语：明天 北京 我 去 → 中文：我明天去北京
+手语：昨天 图书馆 他 书 看 → 中文：他昨天在图书馆看书
+手语：下午 公园 我们 走 → 中文：我们下午去公园
+
+【带程度/状态】
+手语：饭 我 想 吃 → 中文：我想吃饭
+手语：水 他 要 喝 → 中文：他要喝水
+手语：作业 我 完成 已经 → 中文：我已经完成作业了
+
+【否定句】
+手语：我 去 不 → 中文：我不去
+手语：他 知道 不 → 中文：他不知道
+手语：钱 够 不 → 中文：钱不够
+
+【复杂句】
+手语：我 朋友 一起 电影 看 想 → 中文：我想和朋友一起看电影
+手语：老师 说 考试 下周 → 中文：老师说下周考试
+手语：天气 好 今天 出去 我们 玩 → 中文：今天天气好，我们出去玩
+手语：妈妈 我 衣服 买 新 → 中文：妈妈给我买了新衣服
+手语：他 我 告诉 事情 一个 → 中文：他告诉了我一件事情
+
+请将以下手语语序转换为标准中文，只输出结果：
+$text"""
             }
             OptimizeMode.NORMAL -> when (variant) {
                 AbVariant.A ->
-                    "${contextPart}请润色以下文字，使其更自然流畅，只输出结果，不要解释：\n$text"
+                    "${contextPart}请将以下语音识别文本整理为通顺流畅的中文。去除多余的语气词（嗯、啊、那个），修正口误和重复，保持原意。只输出结果：\n$text"
                 AbVariant.B ->
-                    "${contextPart}请将以下口语化、不完整或语序颠倒的表达改写为规范、流畅的书面中文，" +
-                    "保持原意，只输出结果：\n$text"
+                    """${contextPart}请将以下口语化、不完整或有语序问题的文本改写为规范、流畅的书面中文。
+
+规则：
+1. 去除语气词和填充词（嗯、啊、那个、就是说）
+2. 修正口误、重复和漏字
+3. 调整为自然的书面语序
+4. 保持原意不变
+5. 只输出结果
+
+输入文本：$text"""
             }
         }
     }
 
-    // ── 请求 / 响应 DTO ────────────────────────────────────────────
+    private fun buildMultiOutputPrompt(
+        text: String,
+        mode: OptimizeMode,
+        context: String?
+    ): String {
+        val contextPart = if (!context.isNullOrBlank()) "对话上下文：$context\n" else ""
+        return when (mode) {
+            OptimizeMode.SIGN_REORDER ->
+                """${contextPart}请将以下手语语序文本转换为多种风格的中文表达。每种风格单独一行，格式：序号. [风格标签] 文本内容
+
+要求的风格：
+1. [标准书面] 规范的书面中文语序
+2. [自然口语] 日常口语化的表达
+3. [简洁表达] 最简短的表达方式
+
+手语输入：$text"""
+            OptimizeMode.NORMAL ->
+                """${contextPart}请将以下语音识别文本整理为多种风格。每种风格单独一行，格式：序号. [风格标签] 文本内容
+
+要求的风格：
+1. [标准书面] 去除语气词，规范书面表达
+2. [自然口语] 保留部分语气词的自然表达
+3. [原始整理] 仅修正明显错误，尽量保留原始表达
+
+语音识别文本：$text"""
+        }
+    }
 
     @Serializable
-    private data class QwenRequest(
+    private data class ChatCompletionRequest(
         val model: String,
-        val input: QwenInput,
-        val parameters: QwenParameters
+        val messages: List<ChatMessage>,
+        @SerialName("enable_thinking") val enableThinking: Boolean = false
     )
 
     @Serializable
-    private data class QwenInput(val messages: List<QwenMessage>)
+    private data class ChatMessage(val role: String, val content: String)
 
     @Serializable
-    private data class QwenMessage(val role: String, val content: String)
+    private data class ChatCompletionResponse(val choices: List<ChatChoice>)
 
     @Serializable
-    private data class QwenParameters(
-        @SerialName("result_format") val resultFormat: String
-    )
-
-    @Serializable
-    private data class QwenResponse(val output: QwenOutput)
-
-    @Serializable
-    private data class QwenOutput(val choices: List<QwenChoice>)
-
-    @Serializable
-    private data class QwenChoice(val message: QwenMessage)
+    private data class ChatChoice(val message: ChatMessage)
 
     companion object {
         private const val SYSTEM_PROMPT =
-            "你是一个专为听障人士服务的文字优化助手。你的任务是将手语语序或不完整的中文输入转换为自然流畅的中文表达。" +
-            "请直接输出优化结果，不要添加解释、前缀或后缀。"
+            "你是一个专为听障人士服务的文字优化助手。你的核心任务是将手语语序（SOV）转换为标准中文语序（SVO）。" +
+            "手语语序的特点：主语+宾语+谓语、时间地点前置、省略助词和介词、否定词后置。" +
+            "你需要准确理解手语语序规律并转换为自然的中文，不添加原文没有的信息。" +
+            "直接输出优化结果，不要添加任何解释、前缀或后缀。"
+
+        private const val MULTI_OUTPUT_SYSTEM_PROMPT =
+            "你是一个文字优化助手，擅长将文本转换为多种风格。" +
+            "请严格按照要求的格式输出，每种风格一行，格式为：序号. [风格标签] 文本内容。" +
+            "不要添加其他解释。"
     }
 }

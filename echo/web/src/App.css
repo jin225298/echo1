@@ -1,0 +1,315 @@
+/* Echo 听障智能输入法 - 站点样式 */
+
+/* --- 设计变量 --- */
+:root {
+  --echo-primary: #2d7d7d;
+  --echo-primary-dark: #236363;
+  --echo-accent: #e8b86d;
+  --echo-accent-light: #f0d096;
+  --echo-text: #2c3e50;
+  --echo-text-muted: #5a6c7d;
+  --echo-bg: #fafbfc;
+  --echo-card-bg: #fff;
+  --echo-border: #e8ecf0;
+  --echo-shadow: 0 4px 20px rgba(45, 125, 125, 0.08);
+  --echo-shadow-hover: 0 8px 30px rgba(45, 125, 125, 0.12);
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --section-padding: clamp(3rem, 6vw, 5rem);
+  --container-max: 1024px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --echo-text: #e8ecf0;
+    --echo-text-muted: #9ca3af;
+    --echo-bg: #111827;
+    --echo-card-bg: #1f2937;
+    --echo-border: #374151;
+  }
+}
+
+/* --- 基础 --- */
+#root {
+  min-height: 100svh;
+  background: var(--echo-bg);
+  color: var(--echo-text);
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+@media (max-width: 1024px) {
+  #root {
+    font-size: 16px;
+  }
+}
+
+/* --- Hero --- */
+.hero-section {
+  padding: var(--section-padding) 1.5rem;
+  text-align: center;
+  max-width: var(--container-max);
+  margin: 0 auto;
+}
+
+.hero-content {
+  animation: fadeInUp 0.6s ease-out;
+}
+
+.hero-section h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+  color: var(--echo-text);
+  letter-spacing: -0.02em;
+}
+
+.hero-subtitle {
+  font-size: clamp(1.25rem, 2.5vw, 1.5rem);
+  color: var(--echo-primary);
+  font-weight: 500;
+  margin: 0 0 1rem;
+}
+
+.hero-desc {
+  color: var(--echo-text-muted);
+  max-width: 36rem;
+  margin: 0 auto 2rem;
+  font-size: 1rem;
+}
+
+.hero-cta {
+  display: inline-block;
+  padding: 0.875rem 2rem;
+  font-size: 1rem;
+  font-weight: 500;
+  color: #fff;
+  background: var(--echo-primary);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.15s;
+}
+
+.hero-cta:hover {
+  background: var(--echo-primary-dark);
+}
+
+.hero-cta:focus-visible {
+  outline: 2px solid var(--echo-primary);
+  outline-offset: 2px;
+}
+
+/* --- Feature --- */
+.feature-section {
+  padding: var(--section-padding) 1.5rem;
+  max-width: var(--container-max);
+  margin: 0 auto;
+}
+
+.feature-section h2 {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 600;
+  text-align: center;
+  margin: 0 0 2.5rem;
+  color: var(--echo-text);
+}
+
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.5rem;
+}
+
+.feature-card {
+  background: var(--echo-card-bg);
+  border: 1px solid var(--echo-border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: var(--echo-shadow);
+  transition: box-shadow 0.2s, transform 0.2s;
+  animation: fadeInUp 0.5s ease-out both;
+}
+
+.feature-card:hover {
+  box-shadow: var(--echo-shadow-hover);
+}
+
+.feature-icon {
+  color: var(--echo-primary);
+  margin-bottom: 1rem;
+}
+
+.feature-card h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+  color: var(--echo-text);
+}
+
+.feature-card p {
+  font-size: 0.9375rem;
+  color: var(--echo-text-muted);
+  margin: 0;
+  line-height: 1.55;
+}
+
+/* --- How It Works --- */
+.how-section {
+  padding: var(--section-padding) 1.5rem;
+  max-width: var(--container-max);
+  margin: 0 auto;
+}
+
+.how-section h2 {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 600;
+  text-align: center;
+  margin: 0 0 2.5rem;
+  color: var(--echo-text);
+}
+
+.how-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.how-step {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+  padding: 1rem 1.25rem;
+  background: var(--echo-card-bg);
+  border: 1px solid var(--echo-border);
+  border-radius: 10px;
+  animation: fadeInUp 0.5s ease-out both;
+}
+
+.how-step:nth-child(1) { animation-delay: 0.1s; }
+.how-step:nth-child(2) { animation-delay: 0.2s; }
+.how-step:nth-child(3) { animation-delay: 0.3s; }
+.how-step:nth-child(4) { animation-delay: 0.4s; }
+
+.how-step-num {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--echo-primary);
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.875rem;
+  border-radius: 50%;
+}
+
+.how-step-content h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 0.25rem;
+  color: var(--echo-text);
+}
+
+.how-step-content p {
+  font-size: 0.9375rem;
+  color: var(--echo-text-muted);
+  margin: 0;
+}
+
+/* --- Download --- */
+.download-section {
+  padding: var(--section-padding) 1.5rem;
+  text-align: center;
+  max-width: var(--container-max);
+  margin: 0 auto;
+}
+
+.download-section h2 {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+  color: var(--echo-text);
+}
+
+.download-desc {
+  color: var(--echo-text-muted);
+  margin: 0 0 1.5rem;
+  font-size: 0.9375rem;
+}
+
+.download-version {
+  display: block;
+  margin-top: 0.25rem;
+}
+
+.download-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+}
+
+.download-btn {
+  display: inline-block;
+  padding: 0.875rem 2rem;
+  font-size: 1rem;
+  font-weight: 500;
+  border-radius: 8px;
+  text-decoration: none;
+  transition: background 0.2s, color 0.2s, transform 0.15s;
+  cursor: pointer;
+}
+
+.download-btn.primary {
+  color: #fff;
+  background: var(--echo-primary);
+}
+
+.download-btn.primary:hover {
+  background: var(--echo-primary-dark);
+}
+
+.download-btn.secondary {
+  color: var(--echo-primary);
+  background: transparent;
+  border: 2px solid var(--echo-primary);
+}
+
+.download-btn.secondary:hover {
+  background: rgba(45, 125, 125, 0.08);
+}
+
+.download-btn:focus-visible {
+  outline: 2px solid var(--echo-primary);
+  outline-offset: 2px;
+}
+
+/* --- Footer --- */
+.footer {
+  padding: 2rem 1.5rem;
+  text-align: center;
+  color: var(--echo-text-muted);
+  font-size: 0.875rem;
+  margin-top: auto;
+}
+
+.footer p {
+  margin: 0;
+}
+
+/* --- Animations --- */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

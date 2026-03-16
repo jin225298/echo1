@@ -75,6 +75,21 @@ dependencies {
     testImplementation("io.mockk:mockk:1.13.10")
 }
 
+tasks.named<JavaExec>("run") {
+    val envKeys = listOf(
+        "JWT_SECRET", "DB_URL", "DB_USER", "DB_PASSWORD",
+        "REDIS_HOST", "REDIS_PASSWORD",
+        "QWEN_API_KEY",
+        "IFLYTEK_APP_ID", "IFLYTEK_API_KEY", "IFLYTEK_API_SECRET",
+        "VOLCENGINE_APP_KEY", "VOLCENGINE_ACCESS_KEY",
+        "ASR_DEFAULT_PROVIDER",
+        "DATA_HMAC_SECRET", "DATA_AES_KEY", "PORT"
+    )
+    envKeys.forEach { key ->
+        System.getenv(key)?.let { environment(key, it) }
+    }
+}
+
 tasks.withType<KotlinCompile> {
     kotlinOptions.jvmTarget = "17"
 }
